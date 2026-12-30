@@ -1551,13 +1551,19 @@ typedef void (*load_callback_t)(char *lumpname, patch_t **variable);
 // Common load/unload function.  Iterates over all the graphics
 // lumps to be loaded/unloaded into memory.
 
+static void WI_loadCallback(char *name, patch_t **variable);
+
 static void WI_loadUnloadData(load_callback_t callback)
 {
+    static GameMode_t mode;  // free what was loaded, even if the other game has started since
     int i, j;
     char name[9];
     anim_t *a;
 
-    if (gamemode == commercial)
+    if (callback == WI_loadCallback)
+	mode = gamemode;
+
+    if (mode == commercial)
     {
 	for (i=0 ; i<NUMCMAPS ; i++)
 	{
@@ -1683,11 +1689,11 @@ static void WI_loadUnloadData(load_callback_t callback)
 
     // Background image
 
-    if (gamemode == commercial)
+    if (mode == commercial)
     {
         M_StringCopy(name, DEH_String("INTERPIC"), sizeof(name));
     }
-    else if (gamemode == retail && wbs->epsd == 3)
+    else if (mode == retail && wbs->epsd == 3)
     {
         M_StringCopy(name, DEH_String("INTERPIC"), sizeof(name));
     }

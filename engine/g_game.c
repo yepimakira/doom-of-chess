@@ -1746,6 +1746,8 @@ G_InitNew
 {
     char *skytexturename;
     int             i;
+    static boolean  quick = false;  // whether the monsters below are sped up now
+    boolean         fast = fastparm || skill == sk_nightmare;
 
     if (paused)
     {
@@ -1826,7 +1828,7 @@ G_InitNew
     else
 	respawnmonsters = false;
 
-    if (fastparm || (skill == sk_nightmare && gameskill != sk_nightmare) )
+    if (fast && !quick)
     {
 	for (i=S_SARG_RUN1 ; i<=S_SARG_PAIN2 ; i++)
 	    states[i].tics >>= 1;
@@ -1834,7 +1836,7 @@ G_InitNew
 	mobjinfo[MT_HEADSHOT].speed = 20*FRACUNIT;
 	mobjinfo[MT_TROOPSHOT].speed = 20*FRACUNIT;
     }
-    else if (skill != sk_nightmare && gameskill == sk_nightmare)
+    else if (!fast && quick)
     {
 	for (i=S_SARG_RUN1 ; i<=S_SARG_PAIN2 ; i++)
 	    states[i].tics <<= 1;
@@ -1842,6 +1844,8 @@ G_InitNew
 	mobjinfo[MT_HEADSHOT].speed = 10*FRACUNIT;
 	mobjinfo[MT_TROOPSHOT].speed = 10*FRACUNIT;
     }
+
+    quick = fast;
 
     // force players to be initialized upon first level load
     for (i=0 ; i<MAXPLAYERS ; i++)

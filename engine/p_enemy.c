@@ -20,6 +20,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <limits.h>
 
 #include "m_random.h"
 #include "i_system.h"
@@ -1808,12 +1809,12 @@ mobj_t*		braintargets[128];
 int		numbraintargets;
 int		braintargeton = 0;
 
-void A_BrainAwake (mobj_t* mo)
+// find all the target spots
+static void P_FindBrainTargets (void)
 {
     thinker_t*	thinker;
     mobj_t*	m;
 	
-    // find all the target spots
     numbraintargets = 0;
     braintargeton = 0;
 	
@@ -1827,13 +1828,17 @@ void A_BrainAwake (mobj_t* mo)
 
 	m = (mobj_t *)thinker;
 
-	if (m->type == MT_BOSSTARGET )
+	if (m->type == MT_BOSSTARGET && numbraintargets < 128)
 	{
 	    braintargets[numbraintargets] = m;
 	    numbraintargets++;
 	}
     }
-	
+}
+
+void A_BrainAwake (mobj_t* mo)
+{
+    P_FindBrainTargets ();
     S_StartSound (NULL,sfx_bossit);
 }
 
@@ -1907,6 +1912,12 @@ void A_BrainSpit (mobj_t*	mo)
     if (gameskill <= sk_easy && (!easy))
 	return;
 		
+    // a loaded game has to find them again
+    if (!numbraintargets)
+	P_FindBrainTargets ();
+    if (!numbraintargets)
+	return;
+
     // shoot a cube at current target
     targ = braintargets[braintargeton];
     braintargeton = (braintargeton+1)%numbraintargets;
@@ -1942,7 +1953,29 @@ void A_SpawnFly (mobj_t* mo)
     if (--mo->reactiontime)
 	return;	// still flying
 	
-    targ = P_SubstNullMobj(mo->target);
+    targ = mo->target;
+    if (!targ)
+    {
+	// A loaded game has forgotten where this cube was going: it is there now, so take the nearest spot.
+	fixed_t	d, best = INT_MAX;
+
+	if (!numbraintargets)
+	    P_FindBrainTargets ();
+	for (r=0 ; r<numbraintargets ; r++)
+	{
+	    d = P_AproxDistance (braintargets[r]->x - mo->x, braintargets[r]->y - mo->y);
+	    if (d < best)
+	    {
+		best = d;
+		targ = braintargets[r];
+	    }
+	}
+	if (!targ)
+	{
+	    P_RemoveMobj (mo);
+	    return;
+	}
+    }
 
     // First spawn teleport fog.
     fog = P_SpawnMobj (targ->x, targ->y, targ->z, MT_SPAWNFIRE);

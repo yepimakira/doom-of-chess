@@ -217,7 +217,8 @@ void P_DeathThink (player_t* player)
 	player->damagecount--;
 	
 
-    if (player->cmd.buttons & BT_USE)
+    // saving a game sets the same bit, together with BT_SPECIAL
+    if ((player->cmd.buttons & BT_USE) && !(player->cmd.buttons & BT_SPECIAL))
 	player->playerstate = PST_REBORN;
 }
 

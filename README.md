@@ -54,6 +54,7 @@ Chapters 5 to 7 have a double shotgun and monsters that the first four do not.
 | Run | Shift | |
 | Fire | Click or Space | Tap the lower right |
 | Open doors, use switches | E | Tap the upper right |
+| Start the level again after dying | E | Tap the upper right |
 | Weapons | 1 to 7 | |
 | Map | Tab | |
 | Open the menu, or go back | Esc | Tap Menu |
