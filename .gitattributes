@@ -1,0 +1,8 @@
+* text=auto
+*.sh text eol=lf
+CREDITS.txt -text
+src/FREEDOOM-COPYING.txt -text
+*.png binary
+# the finished game is built from the other files
+index.html -diff linguist-generated
+engine/** linguist-vendored
