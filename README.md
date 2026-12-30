@@ -56,9 +56,12 @@ Chapters 5 to 7 have a double shotgun and monsters that the first four do not.
 | Open doors, use switches | E | Tap the upper right |
 | Weapons | 1 to 7 | |
 | Map | Tab | |
-| Menu | Esc, then arrows and Enter | |
+| Open the menu, or go back | Esc | Tap Menu |
+| Choose in a menu | Up and down arrows, then Enter | Drag up or down on the left half, then tap the lower right |
 
-The first click locks the mouse to the game. Esc lets it go and opens the menu; clicking the game again closes the menu and carries on. Mouse speed is under Options.
+The first click locks the mouse to the game. Esc lets it go and opens the menu; clicking the game again closes the menu and carries on. Mouse speed is under Options. The game pauses while the menu is open, and opens it by itself when you switch to another tab.
+
+A saved game with no name typed is named after its chapter and level. On a touch screen, when the game asks for Y or N, a tap on the lower right means yes and Menu means no.
 
 ## What you need
 

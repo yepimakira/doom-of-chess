@@ -7,17 +7,25 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- Engine: doomgeneric, GNU GPL v2. Game data: Freedoom, BSD licence. Texts in LICENSES.txt, complete source in source.txt, both beside this page. -->
 <style>
-html,body{margin:0;height:100%;background:#0c0a08;color-scheme:dark;overflow:hidden}
+html,body{margin:0;height:100%;background:#0c0a08;color-scheme:dark;overflow:hidden;touch-action:none}
 body{display:grid;place-items:center}
 canvas{display:block;touch-action:none;outline:none;user-select:none;-webkit-user-select:none}
+#menu,#note{position:fixed;font:600 16px/1.4 system-ui,sans-serif;color:#eee4d4;background:#2a2119;border:1px solid #6b5640;border-radius:6px}
+#menu{display:none;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));min-width:64px;height:44px;padding:0 12px;touch-action:none;user-select:none;-webkit-user-select:none}
+#menu.touch{display:block}
+@media (hover:none) and (pointer:coarse){#menu{display:block}}
+#note{bottom:16px;left:50%;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:calc(100% - 32px);margin:0;padding:10px 16px}
+#note[hidden]{display:none}
 </style>
 </head>
 <body>
 <canvas id="wall" tabindex="0" aria-label="Doom of Chess, shown on 40 by 25 chess boards"></canvas>
+<button id="menu" type="button" tabindex="-1">Menu</button>
+<p id="note" role="status" hidden></p>
 <script type="text/plain" id="chess">@WASM@</script>
 <script type="text/plain" id="data">@DATA@</script>
 <script>
-{
+(() => {
 const W = 320, H = 200;
 const BOXES = @BOXES@;      // each box of men: black man, light square, dark square, white man
 const MEN = @MEN@;          // outlines on a 100 x 100 square
@@ -47,7 +55,7 @@ function player() {
     setTimeout(play, 0);
   }
   onmessage = async e => {
-    if (e.data.wasm) { module = await WebAssembly.compile(e.data.wasm); wad = e.data.wad; files = e.data.files; await setUp(); play(); }
+    if (e.data.wasm) { try { module = await WebAssembly.compile(e.data.wasm); } catch (x) { return postMessage({ fail: true }); } wad = e.data.wad; files = e.data.files; await setUp(); play(); }
     else if (!game) return;
     else if (e.data.move) game.mouse(...e.data.move);
     else if ('menu' in e.data) game.menu(e.data.menu);
@@ -81,9 +89,15 @@ function rows(d) {
 
 // ---- the wall: draws whatever man stands on each square
 const canvas = document.getElementById('wall');
+const note = document.getElementById('note');
+const tell = text => { note.textContent = text; note.hidden = false; };
 const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
+if (!gl) { tell('Doom of Chess needs WebGL 2, and this browser does not have it or has it turned off.'); return; }
+let program;
+const at = n => gl.getUniformLocation(program, n);
+function hang() {
 const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
-const program = gl.createProgram();
+program = gl.createProgram();
 gl.attachShader(program, shader(gl.VERTEX_SHADER, `#version 300 es
 void main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(p,0,1);}`));
 gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `#version 300 es
@@ -100,7 +114,6 @@ void main(){
   colour=vec4(k,1);
 }`));
 gl.linkProgram(program); gl.useProgram(program);
-const at = n => gl.getUniformLocation(program, n);
 gl.uniform1i(at('men'), 0); gl.uniform1i(at('outlines'), 1);
 gl.uniform3fv(at('paint'), BOXES.flat().flatMap(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)));
 const texture = unit => {
@@ -110,6 +123,7 @@ const texture = unit => {
 };
 texture(0); texture(1);
 gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+}
 let men = new Uint8Array(W * H).fill(1 << 3 | 3), dirty = true;
 
 function outlines(size) {
@@ -144,32 +158,36 @@ function draw() {
   }
   requestAnimationFrame(draw);
 }
-addEventListener('resize', resize); resize(); draw();
+hang(); addEventListener('resize', resize); resize(); draw();
+canvas.addEventListener('webglcontextlost', e => e.preventDefault()); // phones may drop the picture while the page is away
+canvas.addEventListener('webglcontextrestored', () => { hang(); resize(); });
 
 // ---- buttons
 const worker = new Worker(URL.createObjectURL(new Blob([disk + '(' + player + ')()'], { type: 'text/javascript' })));
 worker.onmessage = e => {
-  if (e.data.name) { try { localStorage.setItem('chessboards/' + e.data.name, btoa(Array.from(e.data.data, c => String.fromCharCode(c)).join(''))); } catch (x) {} }
+  if (e.data.fail) tell('Doom of Chess could not start: this browser cannot run its WebAssembly program.');
+  else if (e.data.name) { try { localStorage.setItem('chessboards/' + e.data.name, btoa(Array.from(e.data.data, c => String.fromCharCode(c)).join(''))); } catch (x) { tell('This browser did not keep the saved game. It will be gone when the page is closed.'); setTimeout(() => { note.hidden = true; }, 8000); } }
   else { men = e.data; dirty = true; }
 };
 const saves = new Map();                      // saved games kept by this browser
 try {
   for (const k of Object.keys(localStorage)) if (k.startsWith('chessboards/')) saves.set(k.slice(12), Uint8Array.from(atob(localStorage[k]), c => c.charCodeAt(0)));
 } catch (x) {}
-const FIRE = 0xa3, USE = 0xa2, FORWARD = 0xad, BACK = 0xaf, LEFT = 0xac, RIGHT = 0xae, STEP_LEFT = 0xa0, STEP_RIGHT = 0xa1, ENTER = 13;
+const FIRE = 0xa3, USE = 0xa2, FORWARD = 0xad, BACK = 0xaf, LEFT = 0xac, RIGHT = 0xae, STEP_LEFT = 0xa0, STEP_RIGHT = 0xa1, ENTER = 13, ESCAPE = 27, YES = 121;
 const KEYS = { ArrowUp: FORWARD, KeyW: FORWARD, ArrowDown: BACK, KeyS: BACK, ArrowLeft: LEFT, ArrowRight: RIGHT, KeyA: STEP_LEFT, KeyD: STEP_RIGHT,
   Space: FIRE, KeyE: USE, ShiftLeft: 0xb6, ShiftRight: 0xb6, Tab: 9, Escape: 27, Enter: ENTER, Backspace: 127 };
 const letter = e => e.key.length === 1 && e.key >= ' ' && e.key <= '~' ? e.key.toLowerCase().charCodeAt(0) : 0;
 const held = new Map();                       // game key -> how many things hold it down
 const press = (k, typed = 0) => { const n = held.get(k) || 0; held.set(k, n + 1); if (!n) worker.postMessage([1, k, typed]); };
 const release = k => { const n = held.get(k) || 0; if (n) { held.set(k, n - 1); if (n === 1) worker.postMessage([0, k, 0]); } };
-let freed = -1e4, away = false, refused = false; // when the mouse was let go, whether the menu opened for that, whether it may not be locked
+let freed = -1e4, refused = false;            // when the mouse was let go, whether it may not be locked
 const down = new Map();                       // what each physical key is holding
 addEventListener('keydown', e => { if (e.code === 'Escape' && performance.now() - freed < 200) return; const k = KEYS[e.code] || letter(e); if (!k || e.metaKey || e.ctrlKey || e.altKey) return; e.preventDefault(); if (!e.repeat) { down.set(e.code, k); press(k, letter(e)); } });
 addEventListener('keyup', e => { const k = down.get(e.code); if (k) { down.delete(e.code); release(k); } });
 const fingers = new Map();
 const letGo = () => { for (const [k, n] of held) if (n) worker.postMessage([0, k, 0]); held.clear(); down.clear(); fingers.clear(); };
 addEventListener('blur', letGo);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { letGo(); worker.postMessage({ menu: 1 }); } }); // the menu pauses the game
 const hold = (f, now) => { for (const k of now) if (!f.keys.includes(k)) press(k); for (const k of f.keys) if (!now.includes(k)) release(k); f.keys = now; };
 addEventListener('pointerdown', e => {
   canvas.focus(); e.preventDefault();
@@ -177,8 +195,12 @@ addEventListener('pointerdown', e => {
   if (mouse && !locked && !refused) return;   // this click takes hold of the mouse, below
   const f = { x: e.clientX, y: e.clientY, walk: !mouse && e.clientX < innerWidth / 2, keys: [] };
   fingers.set(e.pointerId, f);
-  if (!f.walk) hold(f, !mouse && e.clientY < innerHeight / 2 ? [USE] : !mouse || locked ? [FIRE, ENTER] : [FIRE]);
+  if (!f.walk) hold(f, !mouse && e.clientY < innerHeight / 2 ? [USE] : !mouse ? [YES, FIRE, ENTER] : locked ? [FIRE, ENTER] : [FIRE]);
 });
+const menu = document.getElementById('menu');
+addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') menu.classList.add('touch'); }, true);
+menu.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); press(ESCAPE); setTimeout(release, 60, ESCAPE); });
+menu.addEventListener('click', e => e.stopPropagation());
 addEventListener('pointermove', e => {
   if (document.pointerLockElement === canvas) { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) worker.postMessage({ move: [Math.round(e.movementX), Math.round(-e.movementY)] }); return; }
   const f = fingers.get(e.pointerId); if (!f || !f.walk) return;
@@ -195,14 +217,15 @@ addEventListener('click', async e => {
 const notLocked = () => { refused = performance.now() - freed > 2000; }; // browsers refuse for a moment after Escape; otherwise clicks fire without the lock
 document.addEventListener('pointerlockerror', notLocked);
 document.addEventListener('pointerlockchange', () => {
-  if (document.pointerLockElement === canvas) { refused = false; if (away) worker.postMessage({ menu: 0 }); away = false; }
-  else { letGo(); freed = performance.now(); away = true; worker.postMessage({ menu: 1 }); }
+  if (document.pointerLockElement === canvas) { refused = false; worker.postMessage({ menu: 0 }); }
+  else { letGo(); freed = performance.now(); worker.postMessage({ menu: 1 }); }
 });
 addEventListener('contextmenu', e => e.preventDefault());
 
-Promise.all([unpack('chess'), unpack('data')]).then(([wasm, wad]) => worker.postMessage({ wasm, wad: rows(wad), files: saves }, [wasm.buffer, wad.buffer]));
+Promise.all([unpack('chess'), unpack('data')]).then(([wasm, wad]) => worker.postMessage({ wasm, wad: rows(wad), files: saves }, [wasm.buffer, wad.buffer]))
+  .catch(() => tell('Doom of Chess could not start: this browser could not unpack the game.'));
 canvas.focus();
-}
+})();
 </script>
 </body>
 </html>

@@ -1622,8 +1622,10 @@ boolean M_Responder (event_t* ev)
 
 	  case KEY_ENTER:
 	    saveStringEnter = 0;
-	    if (savegamestrings[saveSlot][0])
-		M_DoSave(saveSlot);
+	    if (!savegamestrings[saveSlot][0]) // no name typed: use the chapter and the level
+		M_snprintf(savegamestrings[saveSlot], SAVESTRINGSIZE, "CHAPTER %d LEVEL %d",
+			   gameepisode < 5 ? gameepisode : gamemap < 12 ? 5 : gamemap < 21 ? 6 : 7, gamemap);
+	    M_DoSave(saveSlot);
 	    break;
 
 	  default:
@@ -2092,6 +2094,7 @@ void M_Drawer (void)
 //
 void M_ClearMenus (void)
 {
+    saveStringEnter = 0;
     menuactive = 0;
     // if (!netgame && usergame && paused)
     //       sendpause = true;
