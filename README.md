@@ -7,7 +7,7 @@
 Every pixel is a chess piece or an empty square.<br>
 Every calculation is worked out by rooks sliding along a board.
 
-### [Play it in your browser](https://yepimakira.github.io/doom-of-chess/)
+### [Play it in your browser](https://yepimakira.github.io/doom-of-chess-game/)
 
 Free, with nothing to install.
 
@@ -106,8 +106,8 @@ Each of the 64,000 squares is its own small game: two kings and a pawn that is o
 You need Python 3, Node 22, and `freedoom1.wad` and `freedoom2.wad` from [Freedoom 0.13.0](https://github.com/freedoom/freedoom/releases/tag/v0.13.0).
 
 ```sh
-git clone https://github.com/yepimakira/doom-of-chess
-cd doom-of-chess
+git clone https://github.com/yepimakira/doom-of-chess-game
+cd doom-of-chess-game
 python3 -m venv .venv && source .venv/bin/activate
 pip install ziglang==0.17.1 numpy pillow chess
 mkdir -p build
