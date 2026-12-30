@@ -1,5 +1,6 @@
 # Lettering for the wall. Letters are drawn on a coarse grid, doubled, and their corners rounded off.
-import struct,re
+import struct,re,os
+from PIL import Image
 G={}
 def font(src,h):
     f={}
@@ -20,7 +21,7 @@ A B C D E F G H I J
 K L M N O P Q R S T
 #...# #... #...# #...# .###. ####. .###. ####. .#### #####
 #..#. #... ##.## ##..# #...# #...# #...# #...# #.... ..#..
-#.#.. #... #.#.# ##..# #...# #...# #...# #...# #.... ..#..
+#.#.. #... ##### ##..# #...# #...# #...# #...# #.... ..#..
 ##... #... #.#.# #.#.# #...# ####. #...# ####. .###. ..#..
 #.#.. #... #...# #..## #...# #.... #.#.# #.#.. ....# ..#..
 #..#. #... #...# #..## #...# #.... #..#. #..#. ....# ..#..
@@ -71,9 +72,8 @@ A B C E H L M O R S T 0 1 2 3 4 5 6 7 8 9
 #.# ##. .## ### #.# ### #.# ### #.# ##. .#. ### ### ### ### ..# ##. ### .#. ### ##.
 ''',5)
 def width(t,f=BIG,sp=3): return sum(sp if c==' ' else len(f[c][0])+1 for c in t)
-def write(px,x,y,t,ink,shade=None,f=BIG,sp=3):
+def write(px,x,y,t,ink,f=BIG,sp=3):
     """px: dict (x,y)->colour"""
-    x0=x
     for c in t:
         if c==' ': x+=sp;continue
         g=f[c]
@@ -82,9 +82,6 @@ def write(px,x,y,t,ink,shade=None,f=BIG,sp=3):
                 if v=='#':
                     px[x+i,y+j]=ink
         x+=len(g[0])+1
-    if shade is not None:
-        for (a,b),v in list(px.items()):
-            if v==ink and y<=b<y+len(next(iter(f.values()))) and x0<=a<x and (a+1,b+1) not in px: px[a+1,b+1]=shade
 def fine(px):
     """twice the size, with the corners of slanted strokes filled or cut (Scale2x)"""
     out={}
@@ -98,7 +95,11 @@ def fine(px):
         for k,v in enumerate(q):
             if v is not None: out[2*x+k%2,2*y+k//2]=v
     return out
-def lettering(px,w,h): return picture(fine(px),2*w,2*h,scale=1)
+def shadow(px,shade,by=2):
+    """a shadow to the lower right; it comes after fine(), which would take it for a part of the letters"""
+    return {(x+by,y+by):shade for x,y in px}|px
+def lettering(px,w,h,shade=None):
+    px=fine(px);return picture(px if shade is None else shadow(px,shade),2*w,2*h,scale=1)
 def picture(px,w,h,lo=0,to=0,scale=2):
     """a DOOM patch from single-square pixels"""
     cols=[]
@@ -130,25 +131,25 @@ ITEMS=dict(M_NGAME='NEW GAME',M_OPTION='OPTIONS',M_LOADG='LOAD GAME',M_SAVEG='SA
 HEADS=dict(M_EPISOD='CHOOSE A CHAPTER',M_NEWG='NEW GAME',M_SKILL='CHOOSE A SKILL LEVEL',M_OPTTTL='OPTIONS',M_PAUSE='PAUSED',WIF='FINISHED',WIENTER='ENTERING')
 HELP=['MOVE          W S / ARROWS','LOOK          MOUSE / ARROWS','SIDESTEP      A D','RUN           SHIFT','FIRE          SPACE / CLICK','OPEN DOORS    E','WEAPONS       1 - 7','MAP           TAB','MENU          ESC, ENTER']
 CREDIT=['FREE GAME DATA MADE BY THE','FREEDOOM PROJECT.','','OPEN-SOURCE ENGINE, PLAYED','ON CHESS BOARDS.','','FREEDOOM.GITHUB.IO']
-NAME='DOOM OF CHESS'
+NAME='DOOM OF CHESS';MAKER='MADE BY YEPIMAKIRA'
 def redraw(L,deh):
     """L: dict of lumps, deh: Freedoom's list of texts. Returns the replacements."""
     pal=L['PLAYPAL'][:768];P=[tuple(pal[3*i:3*i+3]) for i in range(256)]
     near=lambda *c:min(range(256),key=lambda i:sum((a-b)**2 for a,b in zip(P[i],c)))
     white,gold,black,grey=near(255,255,255),near(255,214,60),near(0,0,0),near(190,190,190);out={}
     def label(t,ink):
-        px={};write(px,0,0,t,ink,black);return lettering(px,width(t),8)
+        px={};write(px,0,0,t,ink);return lettering(px,width(t),8,black)
     for k,t in ITEMS.items(): out[k]=label(t,white)
     for k,t in HEADS.items(): out[k]=label(t,gold)
     levels=re.findall(r'^HUSTR_(E\dM\d|\d+) = \w+: (.*)$',deh,re.M);assert len(levels)==68
     for k,t in levels: out['WILV%d%d'%(int(k[1])-1,int(k[3])-1) if k[0]=='E' else 'CWILV%02d'%(int(k)-1)]=label(t.upper(),white)
     for i,t in enumerate(CHAPTERS): out['M_EPI%d'%(i+1)]=label(t,white)
     for i in range(10):                 # figures keep one width so that columns line up
-        px={};g=BIG[str(i)];write(px,(5-len(g[0]))//2,0,str(i),white,black);out['WINUM%d'%i]=lettering(px,6,8)
+        px={};g=BIG[str(i)];write(px,(5-len(g[0]))//2,0,str(i),white);out['WINUM%d'%i]=lettering(px,6,8,black)
         for name,ink in(('STGNUM',near(90,90,90)),('STYSNUM',near(255,255,115))):
-            px={};write(px,0,0,str(i),ink,None,SMALL);out[name+str(i)]=lettering(px,4,5)
+            px={};write(px,0,0,str(i),ink,SMALL);out[name+str(i)]=lettering(px,4,5)
     for c in range(33,96):
-        ch=chr(c);px={};write(px,0,0,ch if ch in BIG else '?',white,black);out['STCFN%03d'%c]=lettering(px,width(ch if ch in BIG else '?'),9)
+        ch=chr(c);px={};write(px,0,0,ch if ch in BIG else '?',white);out['STCFN%03d'%c]=lettering(px,width(ch if ch in BIG else '?'),9,black)
     for i in range(10): out['STTNUM%d'%i]=out['WINUM%d'%i]
     out['STTPRCNT']=label('%',white);out['STTMINUS']=label('-',white)
     slot=near(38,38,38);edge=near(120,120,120)
@@ -160,7 +161,7 @@ def redraw(L,deh):
         for x in range(x0,x1):
             for y in range(y0,y1): px[x,y]=dark
     def tag(px,cx,y,t,ink=grey):
-        q={};write(q,0,0,t,ink,None,SMALL)
+        q={};write(q,0,0,t,ink,SMALL)
         x0=cx-(4*len(t)-1)//2
         for (x,yy),v in fine(q).items(): px[2*x0+x,2*y+yy]=v
     for x0,x1,cx,t in((4,46,12,'AMMO'),(52,102,38,'HEALTH'),(182,234,103,'ARMOR')): clear(px,x0,x1,18,32);tag(px,cx,10,t)
@@ -174,7 +175,7 @@ def redraw(L,deh):
     def page(title,lines,columns=False):
         px={(x,y):shade[flat[(y&63)*64+(x&63)]] for x in range(320) for y in range(200)}
         def put(x,y,t,ink):
-            q={};write(q,x,y,t,ink,black);px.update({p:v for p,v in fine(q).items() if 0<=p[0]<320 and 0<=p[1]<200})
+            q={};write(q,x,y,t,ink);px.update({p:v for p,v in shadow(fine(q),black).items() if 0<=p[0]<320 and 0<=p[1]<200})
         put((160-width(title))//2,4,title,gold)
         for i,t in enumerate(lines):
             y=17+i*9
@@ -184,20 +185,13 @@ def redraw(L,deh):
     out['HELP1']=page('HELP',HELP,True);out['HELP2']=out['CREDIT']=page(NAME,CREDIT)
     # the name of the game, on the menu and on the title picture
     def name(ink):
-        px={};write(px,1,0,NAME,ink,black);return fine(fine(px)),4*(width(NAME)+1),32
+        px={};write(px,1,0,NAME,ink);return shadow(fine(fine(px)),black,4),4*(width(NAME)+1),32
     out['M_DOOM']=picture(*name(gold),scale=1)
-    px,w,h=unpicture(L['TITLEPIC']);old,ow,oh=unpicture(L['M_DOOM'])
-    hole={(x+80,y+18) for x,y in old};hole|={(x+a,y+b) for x,y in hole for a in(-2,-1,0,1,2) for b in(-2,-1,0,1,2)}
-    hole={(x,y) for x,y in hole if 0<=x<w and 0<=y<h}
-    rgb={p:P[c] for p,c in px.items()};todo=set(hole)
-    while todo:                         # paint the old logo over from its edges inwards
-        ring={}
-        for x,y in todo:
-            q=[rgb[x+a,y+b] for a in(-1,0,1) for b in(-1,0,1) if (x+a,y+b) in rgb and (x+a,y+b) not in todo]
-            if q: ring[x,y]=tuple(sum(v[k] for v in q)/len(q) for k in range(3))
-        rgb.update(ring);todo-=set(ring)
-    for p in hole: px[p]=near(*rgb[p])
+    px,w,h=unpicture(L['TITLEPIC'])      # Freedoom's title; its painting without the words is src/title.png, from Freedoom's source
+    bare=Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../src/title.png')).convert('RGB')
+    px.update({(x,y):near(*bare.getpixel((x,y))) for x in range(w) for y in range(180)})
     q,nw,nh=name(gold);px.update({((w-nw)//2+x,22+y):v for (x,y),v in q.items()})
+    q={};write(q,0,0,MAKER,white);px.update({((w-2*width(MAKER))//2+x,156+y):v for (x,y),v in shadow(fine(q),black).items()})
     out['TITLEPIC']=picture(px,w,h,scale=1)
     for t in HELP: assert 72+width(t[14:])<=160,t
     for t in CREDIT: assert width(t)<=158,(t,width(t))
